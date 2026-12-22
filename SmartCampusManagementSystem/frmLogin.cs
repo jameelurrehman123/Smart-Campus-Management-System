@@ -234,6 +234,7 @@ namespace SmartCampusManagementSystem
             {
                 int userId = 0;
                 bool needsHashUpgrade = false;
+                bool mustChangePassword = false;
 
                 using (SqlConnection con = DbHelper.GetConnection())
                 {
@@ -243,7 +244,8 @@ namespace SmartCampusManagementSystem
                                           ISNULL(StudentID, 0) AS StudentID,
                                           ISNULL(TeacherID, 0) AS TeacherID,
                                           ISNULL(EmployeeID, 0) AS EmployeeID,
-                                          ISNULL(IsActive, 1) AS IsActive
+                                          ISNULL(IsActive, 1) AS IsActive,
+                                          ISNULL(MustChangePassword, 0) AS MustChangePassword
                                    FROM Users
                                    WHERE Username = @u";
 
@@ -269,6 +271,7 @@ namespace SmartCampusManagementSystem
                             string dbHash = dr["PasswordHash"]?.ToString() ?? "";
                             string dbSalt = dr["PasswordSalt"]?.ToString() ?? "";
                             string role = dr["Role"]?.ToString() ?? "Admin";
+                            mustChangePassword = Convert.ToBoolean(dr["MustChangePassword"]);
 
                             if (selectedPortal == "Admin Login" && role != "Admin")
                             {
@@ -290,7 +293,7 @@ namespace SmartCampusManagementSystem
 
                             if (string.IsNullOrEmpty(dbHash) || string.IsNullOrEmpty(dbSalt))
                             {
-                                if (!string.IsNullOrEmpty(plainPass) && plainPass == pass)
+                                if (!string.IsNullOrEmpty(plainPass) && plainPass != "***HASHED***" && plainPass == pass)
                                 {
                                     needsHashUpgrade = true;
                                 }
@@ -334,6 +337,19 @@ namespace SmartCampusManagementSystem
                             updCmd.Parameters.AddWithValue("@s", newSalt);
                             updCmd.Parameters.AddWithValue("@uid", userId);
                             updCmd.ExecuteNonQuery();
+                        }
+                    }
+                }
+
+                if (mustChangePassword)
+                {
+                    using (frmChangePassword cp = new frmChangePassword(pass))
+                    {
+                        if (cp.ShowDialog(this) != DialogResult.OK)
+                        {
+                            Session.Clear();
+                            lblError.Text = "You must change your temporary password to continue.";
+                            return;
                         }
                     }
                 }

@@ -15,6 +15,20 @@ namespace SmartCampusManagementSystem
             return BitConverter.ToString(bytes).Replace("-", "").ToLower();
         }
 
+        public static string GenerateTempPassword(int length = 10)
+        {
+            const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+            byte[] data = new byte[length];
+            using (var rng = RandomNumberGenerator.Create())
+                rng.GetBytes(data);
+
+            StringBuilder sb = new StringBuilder(length);
+            foreach (byte b in data)
+                sb.Append(chars[b % chars.Length]);
+
+            return sb.ToString();
+        }
+
         public static string HashPassword(string plainPassword, string salt)
         {
             using (SHA256 sha = SHA256.Create())
@@ -54,7 +68,7 @@ namespace SmartCampusManagementSystem
         public static (string Username, string TempPassword) GenerateEmployeeCredentials(SqlConnection con, SqlTransaction tx, string designation)
         {
             string prefix = GetRolePrefix(designation);
-            string tempPass = prefix + "123";
+            string tempPass = GenerateTempPassword(10);
             int counter = 1;
 
             while (true)
