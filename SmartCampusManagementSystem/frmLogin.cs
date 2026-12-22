@@ -232,12 +232,17 @@ namespace SmartCampusManagementSystem
 
             try
             {
+                int userId = 0;
+                bool needsHashUpgrade = false;
+
                 using (SqlConnection con = DbHelper.GetConnection())
                 {
                     con.Open();
-                    string sql = @"SELECT TOP 1 UserID, Username, [Password], PasswordHash, PasswordSalt,
-                                          FullName, [Role], ISNULL(StudentID, 0) AS StudentID,
-                                          ISNULL(TeacherID, 0) AS TeacherID, ISNULL(EmployeeID, 0) AS EmployeeID,
+                    string sql = @"SELECT TOP 1 UserID, Username, ISNULL([Password], '') AS PlainPass,
+                                          PasswordHash, PasswordSalt, FullName, [Role],
+                                          ISNULL(StudentID, 0) AS StudentID,
+                                          ISNULL(TeacherID, 0) AS TeacherID,
+                                          ISNULL(EmployeeID, 0) AS EmployeeID,
                                           ISNULL(IsActive, 1) AS IsActive
                                    FROM Users
                                    WHERE Username = @u";
@@ -259,7 +264,8 @@ namespace SmartCampusManagementSystem
                                 return;
                             }
 
-                            string dbPass = dr["Password"]?.ToString() ?? "";
+                            userId = Convert.ToInt32(dr["UserID"]);
+                            string plainPass = dr["PlainPass"]?.ToString() ?? "";
                             string dbHash = dr["PasswordHash"]?.ToString() ?? "";
                             string dbSalt = dr["PasswordSalt"]?.ToString() ?? "";
                             string role = dr["Role"]?.ToString() ?? "Admin";
@@ -282,19 +288,29 @@ namespace SmartCampusManagementSystem
                                 return;
                             }
 
-                            bool validPassword = false;
-                            if (!string.IsNullOrEmpty(dbHash) && !string.IsNullOrEmpty(dbSalt))
-                                validPassword = SecurityHelper.VerifyPassword(pass, dbSalt, dbHash) || dbPass == pass;
-                            else
-                                validPassword = (dbPass == pass);
-
-                            if (!validPassword)
+                            if (string.IsNullOrEmpty(dbHash) || string.IsNullOrEmpty(dbSalt))
                             {
-                                lblError.Text = "Incorrect Password. Please try again.";
-                                return;
+                                if (!string.IsNullOrEmpty(plainPass) && plainPass == pass)
+                                {
+                                    needsHashUpgrade = true;
+                                }
+                                else
+                                {
+                                    lblError.Text = "Incorrect Password. Please try again.";
+                                    return;
+                                }
+                            }
+                            else
+                            {
+                                bool validPassword = SecurityHelper.VerifyPassword(pass, dbSalt, dbHash);
+                                if (!validPassword)
+                                {
+                                    lblError.Text = "Incorrect Password. Please try again.";
+                                    return;
+                                }
                             }
 
-                            Session.UserID = Convert.ToInt32(dr["UserID"]);
+                            Session.UserID = userId;
                             Session.Username = dr["Username"].ToString();
                             Session.FullName = dr["FullName"].ToString();
                             Session.Role = role;
@@ -302,6 +318,22 @@ namespace SmartCampusManagementSystem
                             Session.StudentID = Convert.ToInt32(dr["StudentID"]);
                             Session.TeacherID = Convert.ToInt32(dr["TeacherID"]);
                             Session.EmployeeID = Convert.ToInt32(dr["EmployeeID"]);
+                        }
+                    }
+
+                    if (needsHashUpgrade)
+                    {
+                        string newSalt = SecurityHelper.GenerateSalt();
+                        string newHash = SecurityHelper.HashPassword(pass, newSalt);
+                        string updSql = @"UPDATE Users
+                                          SET PasswordHash = @h, PasswordSalt = @s, [Password] = '***HASHED***'
+                                          WHERE UserID = @uid";
+                        using (SqlCommand updCmd = new SqlCommand(updSql, con))
+                        {
+                            updCmd.Parameters.AddWithValue("@h", newHash);
+                            updCmd.Parameters.AddWithValue("@s", newSalt);
+                            updCmd.Parameters.AddWithValue("@uid", userId);
+                            updCmd.ExecuteNonQuery();
                         }
                     }
                 }

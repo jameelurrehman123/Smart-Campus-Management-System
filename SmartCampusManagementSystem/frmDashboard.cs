@@ -150,9 +150,6 @@ namespace SmartCampusManagementSystem
             return lbl;
         }
 
-        // =====================================================================
-        // ROLE-BASED SIDEBAR NAVIGATION (FULL AUTHORITY PER ROLE)
-        // =====================================================================
         private void BuildSidebar()
         {
             pnlSidebar = new Panel
@@ -281,7 +278,7 @@ namespace SmartCampusManagementSystem
                         "SELECT EmpCode AS [Emp ID], FullName AS [Name], Designation, Category, Phone, EmploymentStatus AS [Status] FROM Employees ORDER BY EmpCode")); btnY += stepY;
                     break;
 
-                default: // Student
+                default:
                     AddNavButton("📊   Enrollments (Results)", btnY, (s, e) => ShowReadOnlyReportView("📊  My Examination Results & Grades",
                         $@"SELECT c.CourseCode AS [Course Code], c.CourseName AS [Course Title], c.CreditHours AS [Credits],
                                   ISNULL(CAST(e.Marks AS VARCHAR), 'Pending') AS [Marks], ISNULL(e.Grade, 'Pending') AS [Grade]
@@ -347,7 +344,7 @@ namespace SmartCampusManagementSystem
                 Dock = DockStyle.Bottom,
                 Height = 32,
                 BackColor = darkNavy,
-                MarqueeText = "★ PUNJAB GROUP OF COLLEGES (PGC) • DEVELOPED BY MR Jameel & Salman Abbasi • AI Department 3rd Semester • DBMS Lab Project ★"
+                MarqueeText = "★ PUNJAB GROUP OF COLLEGES (PGC) • DEVELOPED BY Muhammad Jameel Ur Rehman & Sulaiman Abbasi • AI Department 3rd Semester • DBMS Lab Project ★"
             };
             this.Controls.Add(pnlFooterMarquee);
         }
@@ -420,9 +417,6 @@ namespace SmartCampusManagementSystem
             return Math.Max(960, w);
         }
 
-        // =====================================================================
-        // MAIN SCROLLABLE DASHBOARD HOME (100% POPULATED FOR EVERY ROLE)
-        // =====================================================================
         private void LoadDashboardHome()
         {
             if (pnlContent == null)
@@ -659,7 +653,7 @@ namespace SmartCampusManagementSystem
                     AddActionChip(pnlActions, "🔄 Refresh", Color.FromArgb(51, 65, 85), ref startX, btnW, gap, (s, e) => LoadDashboardHome());
                     break;
 
-                default: // Student
+                default:
                     AddActionChip(pnlActions, "📊 My Exam Results", navy, ref startX, btnW, gap, (s, e) => ShowReadOnlyReportView("📊  My Examination Results", $"SELECT c.CourseCode, c.CourseName, ISNULL(CAST(e.Marks AS VARCHAR),'Pending') AS Marks, ISNULL(e.Grade,'Pending') AS Grade FROM Enrollments e INNER JOIN Courses c ON e.CourseID=c.CourseID WHERE e.StudentID={currentStudentID}"));
                     AddActionChip(pnlActions, "💳 My Fee Challans", darkEmerald, ref startX, btnW, gap, (s, e) => ShowReadOnlyReportView("💳  My Fee Challans", $"SELECT FeeID, FeeCategory, FeeMonth, Amount, DueDate, Status FROM Fees WHERE StudentID={currentStudentID}"));
                     AddActionChip(pnlActions, "🎓 Scholarships", gold, ref startX, btnW, gap, (s, e) => ShowStudentScholarshipView());
@@ -1051,9 +1045,6 @@ namespace SmartCampusManagementSystem
             dgv.DataSource = GetDataTable(query);
         }
 
-        // =====================================================================
-        // ACCOUNTANT & ADMIN: FULL FEE CHALLAN GENERATOR & MANAGEMENT STUDIO
-        // =====================================================================
         private void ShowAccountantChallanManager()
         {
             int margin = 20;
@@ -1217,9 +1208,18 @@ namespace SmartCampusManagementSystem
                 using (SqlConnection con = DbHelper.GetConnection())
                 {
                     con.Open();
-                    int unpaid = Convert.ToInt32(new SqlCommand($"SELECT COUNT(*) FROM Fees WHERE StudentID = {stuId} AND Status <> 'Paid'", con).ExecuteScalar());
-                    string st = unpaid > 0 ? "Unpaid" : "Paid";
-                    new SqlCommand($"UPDATE Students SET FeeStatus = '{st}' WHERE StudentID = {stuId}", con).ExecuteNonQuery();
+                    using (SqlCommand cmdCnt = new SqlCommand("SELECT COUNT(*) FROM Fees WHERE StudentID = @sid AND Status <> 'Paid'", con))
+                    {
+                        cmdCnt.Parameters.AddWithValue("@sid", stuId);
+                        int unpaid = Convert.ToInt32(cmdCnt.ExecuteScalar());
+                        string st = unpaid > 0 ? "Unpaid" : "Paid";
+                        using (SqlCommand cmdStu = new SqlCommand("UPDATE Students SET FeeStatus = @st WHERE StudentID = @sid", con))
+                        {
+                            cmdStu.Parameters.AddWithValue("@st", st);
+                            cmdStu.Parameters.AddWithValue("@sid", stuId);
+                            cmdStu.ExecuteNonQuery();
+                        }
+                    }
                 }
             };
 
@@ -1271,14 +1271,46 @@ namespace SmartCampusManagementSystem
                 if (dgvFees.SelectedRows.Count == 0) return;
                 int feeId = Convert.ToInt32(dgvFees.SelectedRows[0].Cells["Challan #"].Value);
                 int stuId = Convert.ToInt32(dgvFees.SelectedRows[0].Cells["StudentID"].Value);
-                using (SqlConnection con = DbHelper.GetConnection())
+                try
                 {
-                    con.Open();
-                    new SqlCommand($"UPDATE Fees SET Status = 'Paid' WHERE FeeID = {feeId}", con).ExecuteNonQuery();
+                    using (SqlConnection con = DbHelper.GetConnection())
+                    {
+                        con.Open();
+                        using (SqlTransaction tx = con.BeginTransaction())
+                        {
+                            try
+                            {
+                                using (SqlCommand cmd = new SqlCommand("UPDATE Fees SET Status = 'Paid', PaidAmount = TotalAmount, PaymentDate = GETDATE() WHERE FeeID = @fid", con, tx))
+                                {
+                                    cmd.Parameters.AddWithValue("@fid", feeId);
+                                    cmd.ExecuteNonQuery();
+                                }
+
+                                int unpaid = 0;
+                                using (SqlCommand cmdCnt = new SqlCommand("SELECT COUNT(*) FROM Fees WHERE StudentID = @sid AND Status <> 'Paid'", con, tx))
+                                {
+                                    cmdCnt.Parameters.AddWithValue("@sid", stuId);
+                                    unpaid = Convert.ToInt32(cmdCnt.ExecuteScalar());
+                                }
+
+                                using (SqlCommand cmdStu = new SqlCommand("UPDATE Students SET FeeStatus = @st WHERE StudentID = @sid", con, tx))
+                                {
+                                    cmdStu.Parameters.AddWithValue("@st", unpaid > 0 ? "Unpaid" : "Paid");
+                                    cmdStu.Parameters.AddWithValue("@sid", stuId);
+                                    cmdStu.ExecuteNonQuery();
+                                }
+                                tx.Commit();
+                            }
+                            catch { tx.Rollback(); throw; }
+                        }
+                    }
+                    Session.LogAudit("FEE_PAID", Session.Role, $"Marked Challan #{feeId} as Paid");
+                    loadChallans(txtSearchChallan.Text.Trim());
                 }
-                syncStudentOverallFeeStatus(stuId);
-                Session.LogAudit("FEE_PAID", Session.Role, $"Marked Challan #{feeId} as Paid");
-                loadChallans(txtSearchChallan.Text.Trim());
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Error marking fee as Paid: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             };
 
             btnMarkUnpaid.Click += (s, e) =>
@@ -1286,14 +1318,46 @@ namespace SmartCampusManagementSystem
                 if (dgvFees.SelectedRows.Count == 0) return;
                 int feeId = Convert.ToInt32(dgvFees.SelectedRows[0].Cells["Challan #"].Value);
                 int stuId = Convert.ToInt32(dgvFees.SelectedRows[0].Cells["StudentID"].Value);
-                using (SqlConnection con = DbHelper.GetConnection())
+                try
                 {
-                    con.Open();
-                    new SqlCommand($"UPDATE Fees SET Status = 'Unpaid' WHERE FeeID = {feeId}", con).ExecuteNonQuery();
+                    using (SqlConnection con = DbHelper.GetConnection())
+                    {
+                        con.Open();
+                        using (SqlTransaction tx = con.BeginTransaction())
+                        {
+                            try
+                            {
+                                using (SqlCommand cmd = new SqlCommand("UPDATE Fees SET Status = 'Unpaid', PaidAmount = 0 WHERE FeeID = @fid", con, tx))
+                                {
+                                    cmd.Parameters.AddWithValue("@fid", feeId);
+                                    cmd.ExecuteNonQuery();
+                                }
+
+                                int unpaid = 0;
+                                using (SqlCommand cmdCnt = new SqlCommand("SELECT COUNT(*) FROM Fees WHERE StudentID = @sid AND Status <> 'Paid'", con, tx))
+                                {
+                                    cmdCnt.Parameters.AddWithValue("@sid", stuId);
+                                    unpaid = Convert.ToInt32(cmdCnt.ExecuteScalar());
+                                }
+
+                                using (SqlCommand cmdStu = new SqlCommand("UPDATE Students SET FeeStatus = @st WHERE StudentID = @sid", con, tx))
+                                {
+                                    cmdStu.Parameters.AddWithValue("@st", unpaid > 0 ? "Unpaid" : "Paid");
+                                    cmdStu.Parameters.AddWithValue("@sid", stuId);
+                                    cmdStu.ExecuteNonQuery();
+                                }
+                                tx.Commit();
+                            }
+                            catch { tx.Rollback(); throw; }
+                        }
+                    }
+                    Session.LogAudit("FEE_UNPAID", Session.Role, $"Marked Challan #{feeId} as Unpaid");
+                    loadChallans(txtSearchChallan.Text.Trim());
                 }
-                syncStudentOverallFeeStatus(stuId);
-                Session.LogAudit("FEE_UNPAID", Session.Role, $"Marked Challan #{feeId} as Unpaid");
-                loadChallans(txtSearchChallan.Text.Trim());
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Error marking fee as Unpaid: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             };
 
             btnDeleteChallan.Click += (s, e) =>
@@ -1303,20 +1367,49 @@ namespace SmartCampusManagementSystem
                 int stuId = Convert.ToInt32(dgvFees.SelectedRows[0].Cells["StudentID"].Value);
                 if (MessageBox.Show($"Delete Challan #{feeId} permanently?", "Confirm Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
 
-                using (SqlConnection con = DbHelper.GetConnection())
+                try
                 {
-                    con.Open();
-                    new SqlCommand($"DELETE FROM Fees WHERE FeeID = {feeId}", con).ExecuteNonQuery();
+                    using (SqlConnection con = DbHelper.GetConnection())
+                    {
+                        con.Open();
+                        using (SqlTransaction tx = con.BeginTransaction())
+                        {
+                            try
+                            {
+                                using (SqlCommand cmd = new SqlCommand("DELETE FROM Fees WHERE FeeID = @fid", con, tx))
+                                {
+                                    cmd.Parameters.AddWithValue("@fid", feeId);
+                                    cmd.ExecuteNonQuery();
+                                }
+
+                                int unpaid = 0;
+                                using (SqlCommand cmdCnt = new SqlCommand("SELECT COUNT(*) FROM Fees WHERE StudentID = @sid AND Status <> 'Paid'", con, tx))
+                                {
+                                    cmdCnt.Parameters.AddWithValue("@sid", stuId);
+                                    unpaid = Convert.ToInt32(cmdCnt.ExecuteScalar());
+                                }
+
+                                using (SqlCommand cmdStu = new SqlCommand("UPDATE Students SET FeeStatus = @st WHERE StudentID = @sid", con, tx))
+                                {
+                                    cmdStu.Parameters.AddWithValue("@st", unpaid > 0 ? "Unpaid" : "Paid");
+                                    cmdStu.Parameters.AddWithValue("@sid", stuId);
+                                    cmdStu.ExecuteNonQuery();
+                                }
+                                tx.Commit();
+                            }
+                            catch { tx.Rollback(); throw; }
+                        }
+                    }
+                    Session.LogAudit("DELETE_CHALLAN", Session.Role, $"Deleted Challan #{feeId}");
+                    loadChallans(txtSearchChallan.Text.Trim());
                 }
-                syncStudentOverallFeeStatus(stuId);
-                Session.LogAudit("DELETE_CHALLAN", Session.Role, $"Deleted Challan #{feeId}");
-                loadChallans(txtSearchChallan.Text.Trim());
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Error deleting challan: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             };
         }
 
-        // =====================================================================
-        // ADMIN MODULE 1: STAFF HIRING, ROLE ASSIGNMENT & CREDENTIAL CONTROL
-        // =====================================================================
         private void ShowAdminStaffControlView()
         {
             if (Session.Role != "Admin") return;
@@ -1440,8 +1533,18 @@ namespace SmartCampusManagementSystem
                 using (SqlConnection con = DbHelper.GetConnection())
                 {
                     con.Open();
-                    new SqlCommand($"UPDATE Employees SET EmploymentStatus = '{newStatus}' WHERE EmployeeID = {empId}", con).ExecuteNonQuery();
-                    new SqlCommand($"UPDATE Users SET IsActive = {isAct} WHERE EmployeeID = {empId}", con).ExecuteNonQuery();
+                    using (SqlCommand cmd1 = new SqlCommand("UPDATE Employees SET EmploymentStatus = @st WHERE EmployeeID = @eid", con))
+                    {
+                        cmd1.Parameters.AddWithValue("@st", newStatus);
+                        cmd1.Parameters.AddWithValue("@eid", empId);
+                        cmd1.ExecuteNonQuery();
+                    }
+                    using (SqlCommand cmd2 = new SqlCommand("UPDATE Users SET IsActive = @act WHERE EmployeeID = @eid", con))
+                    {
+                        cmd2.Parameters.AddWithValue("@act", isAct);
+                        cmd2.Parameters.AddWithValue("@eid", empId);
+                        cmd2.ExecuteNonQuery();
+                    }
                 }
                 Session.LogAudit("ACCOUNT_STATUS_CHANGE", "Admin", $"Set EmployeeID {empId} to {newStatus}");
                 reloadGrid();
@@ -1512,9 +1615,27 @@ namespace SmartCampusManagementSystem
                 using (SqlConnection con = DbHelper.GetConnection())
                 {
                     con.Open();
-                    int roleId = Convert.ToInt32(new SqlCommand($"SELECT TOP 1 RoleID FROM Roles WHERE RoleName = '{newRole}'", con).ExecuteScalar());
-                    new SqlCommand($"UPDATE Employees SET Designation = '{newRole}', Category = '{newCat}' WHERE EmployeeID = {empId}", con).ExecuteNonQuery();
-                    new SqlCommand($"UPDATE Users SET [Role] = '{newRole}', RoleID = {roleId} WHERE EmployeeID = {empId}", con).ExecuteNonQuery();
+                    int roleId = 0;
+                    using (SqlCommand cmdR = new SqlCommand("SELECT TOP 1 RoleID FROM Roles WHERE RoleName = @r", con))
+                    {
+                        cmdR.Parameters.AddWithValue("@r", newRole);
+                        object ro = cmdR.ExecuteScalar();
+                        if (ro != null && ro != DBNull.Value) roleId = Convert.ToInt32(ro);
+                    }
+                    using (SqlCommand cmdE = new SqlCommand("UPDATE Employees SET Designation = @r, Category = @c WHERE EmployeeID = @eid", con))
+                    {
+                        cmdE.Parameters.AddWithValue("@r", newRole);
+                        cmdE.Parameters.AddWithValue("@c", newCat);
+                        cmdE.Parameters.AddWithValue("@eid", empId);
+                        cmdE.ExecuteNonQuery();
+                    }
+                    using (SqlCommand cmdU = new SqlCommand("UPDATE Users SET [Role] = @r, RoleID = @rid WHERE EmployeeID = @eid", con))
+                    {
+                        cmdU.Parameters.AddWithValue("@r", newRole);
+                        cmdU.Parameters.AddWithValue("@rid", roleId);
+                        cmdU.Parameters.AddWithValue("@eid", empId);
+                        cmdU.ExecuteNonQuery();
+                    }
                 }
                 Session.LogAudit("ROLE_UPDATED", "Admin", $"Changed EmployeeID {empId} role to {newRole}");
                 reloadGrid();
@@ -1613,9 +1734,6 @@ namespace SmartCampusManagementSystem
             };
         }
 
-        // =====================================================================
-        // CATEGORIZED STAFF DIRECTORY
-        // =====================================================================
         private void ShowCategorizedStaffDirectory()
         {
             int margin = 20;
@@ -1653,9 +1771,6 @@ namespace SmartCampusManagementSystem
             loadDir();
         }
 
-        // =====================================================================
-        // PRINCIPAL APPROVALS & DIRECTIVE CREATION VIEW
-        // =====================================================================
         private void ShowPrincipalApprovalsView()
         {
             int margin = 20;
@@ -1681,9 +1796,12 @@ namespace SmartCampusManagementSystem
                 if (dgv.SelectedRows.Count == 0) return;
                 int id = Convert.ToInt32(dgv.SelectedRows[0].Cells["RequestID"].Value);
                 using (SqlConnection con = DbHelper.GetConnection())
+                using (SqlCommand cmd = new SqlCommand("UPDATE InstitutionalRequests SET ApprovalStatus = 'Approved', ApprovedBy = @by, ApprovedDate = GETDATE() WHERE RequestID = @id", con))
                 {
+                    cmd.Parameters.AddWithValue("@by", Session.FullName ?? "");
+                    cmd.Parameters.AddWithValue("@id", id);
                     con.Open();
-                    new SqlCommand($"UPDATE InstitutionalRequests SET ApprovalStatus = 'Approved', ApprovedBy = '{Session.FullName.Replace("'", "''")}', ApprovedDate = GETDATE() WHERE RequestID = {id}", con).ExecuteNonQuery();
+                    cmd.ExecuteNonQuery();
                 }
                 Session.LogAudit("APPROVE_REQUEST", "Principal", $"Approved RequestID {id}");
                 loadReqs();
@@ -1697,9 +1815,12 @@ namespace SmartCampusManagementSystem
                 if (dgv.SelectedRows.Count == 0) return;
                 int id = Convert.ToInt32(dgv.SelectedRows[0].Cells["RequestID"].Value);
                 using (SqlConnection con = DbHelper.GetConnection())
+                using (SqlCommand cmd = new SqlCommand("UPDATE InstitutionalRequests SET ApprovalStatus = 'Rejected', ApprovedBy = @by, ApprovedDate = GETDATE() WHERE RequestID = @id", con))
                 {
+                    cmd.Parameters.AddWithValue("@by", Session.FullName ?? "");
+                    cmd.Parameters.AddWithValue("@id", id);
                     con.Open();
-                    new SqlCommand($"UPDATE InstitutionalRequests SET ApprovalStatus = 'Rejected', ApprovedBy = '{Session.FullName.Replace("'", "''")}', ApprovedDate = GETDATE() WHERE RequestID = {id}", con).ExecuteNonQuery();
+                    cmd.ExecuteNonQuery();
                 }
                 Session.LogAudit("REJECT_REQUEST", "Principal", $"Rejected RequestID {id}");
                 loadReqs();
@@ -1707,9 +1828,6 @@ namespace SmartCampusManagementSystem
             card.Controls.Add(btnReject);
         }
 
-        // =====================================================================
-        // EXAM OFFICER VIEW (ADD EXAM SCHEDULE + PUBLISH RESULT + DELETE)
-        // =====================================================================
         private void ShowExamOfficerScheduleView()
         {
             int margin = 20;
@@ -1780,9 +1898,11 @@ namespace SmartCampusManagementSystem
                 if (dgv.SelectedRows.Count == 0) return;
                 int id = Convert.ToInt32(dgv.SelectedRows[0].Cells["ExamID"].Value);
                 using (SqlConnection con = DbHelper.GetConnection())
+                using (SqlCommand cmd = new SqlCommand("UPDATE ExamSchedules SET ResultStatus = 'Published' WHERE ExamID = @id", con))
                 {
+                    cmd.Parameters.AddWithValue("@id", id);
                     con.Open();
-                    new SqlCommand($"UPDATE ExamSchedules SET ResultStatus = 'Published' WHERE ExamID = {id}", con).ExecuteNonQuery();
+                    cmd.ExecuteNonQuery();
                 }
                 Session.LogAudit("PUBLISH_RESULT", "Exam Officer", $"Published ExamID {id}");
                 loadExams();
@@ -1796,18 +1916,17 @@ namespace SmartCampusManagementSystem
                 if (dgv.SelectedRows.Count == 0) return;
                 int id = Convert.ToInt32(dgv.SelectedRows[0].Cells["ExamID"].Value);
                 using (SqlConnection con = DbHelper.GetConnection())
+                using (SqlCommand cmd = new SqlCommand("DELETE FROM ExamSchedules WHERE ExamID = @id", con))
                 {
+                    cmd.Parameters.AddWithValue("@id", id);
                     con.Open();
-                    new SqlCommand($"DELETE FROM ExamSchedules WHERE ExamID = {id}", con).ExecuteNonQuery();
+                    cmd.ExecuteNonQuery();
                 }
                 loadExams();
             };
             card.Controls.Add(btnDelExam);
         }
 
-        // =====================================================================
-        // SECURITY STAFF VISITORS GATE LOG VIEW
-        // =====================================================================
         private void ShowSecurityVisitorsView()
         {
             int margin = 20;
@@ -1873,9 +1992,11 @@ namespace SmartCampusManagementSystem
                 if (dgvVis.SelectedRows.Count == 0) return;
                 int id = Convert.ToInt32(dgvVis.SelectedRows[0].Cells["VisitorID"].Value);
                 using (SqlConnection con = DbHelper.GetConnection())
+                using (SqlCommand cmd = new SqlCommand("UPDATE Visitors SET ExitTime = GETDATE(), Status = 'Exited' WHERE VisitorID = @id", con))
                 {
+                    cmd.Parameters.AddWithValue("@id", id);
                     con.Open();
-                    new SqlCommand($"UPDATE Visitors SET ExitTime = GETDATE(), Status = 'Exited' WHERE VisitorID = {id}", con).ExecuteNonQuery();
+                    cmd.ExecuteNonQuery();
                 }
                 loadVis();
             };
@@ -2210,17 +2331,15 @@ namespace SmartCampusManagementSystem
         private int currentIndex = 0;
         private System.Windows.Forms.Timer tmrSlideHold;
 
-        // ===== VIP Letter-by-Letter (Alphabet) Animation Variables =====
         private readonly string welcomeText = "Welcome to Smart Campus Management System";
         private System.Windows.Forms.Timer tmrAnim;
         private int animTick = 0;
         private bool showBanner = true;
 
-        // Updated Timing settings (~40ms per tick => 25 ticks = 1 second)
-        private const int delayBetweenLetters = 2;   // تیز اور سموتھ ایک ایک حرف آئے گا
-        private const int letterAnimDuration = 12;   // ہر حرف پھرتی سے نیچے بیٹھے گا
-        private const int holdTicks = 112;           // پورا ہونے کے ~4.5 سیکنڈ بعد ہٹے گا
-        private const int fadeOutTicks = 20;         // ~0.8 سیکنڈ میں غائب ہو جائے گا
+        private const int delayBetweenLetters = 2;
+        private const int letterAnimDuration = 12;
+        private const int holdTicks = 112;
+        private const int fadeOutTicks = 20;
 
         public HeroCoverPanel()
         {
@@ -2426,6 +2545,7 @@ namespace SmartCampusManagementSystem
             return path;
         }
     }
+
     public class LogoBoxPanel : Panel
     {
         private Image logoImg = null;

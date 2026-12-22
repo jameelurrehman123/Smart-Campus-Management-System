@@ -51,7 +51,10 @@ namespace SmartCampusManagementSystem
                     if (res != null) currentStudentID = Convert.ToInt32(res);
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error loading student profile: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private Label MakeLabel(string text, Font font, Color color, Point loc)
@@ -65,7 +68,6 @@ namespace SmartCampusManagementSystem
             this.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
             this.Padding = new Padding(20);
 
-            // Header
             Panel pnlHeader = new Panel
             {
                 Location = new Point(20, 14),
@@ -174,7 +176,6 @@ namespace SmartCampusManagementSystem
                 pnlForm.Controls.Add(btnClear);
             }
 
-            // Right Card: Fee Records Table
             Panel pnlRight = new Panel
             {
                 Location = new Point(rightX, 76),
@@ -259,7 +260,10 @@ namespace SmartCampusManagementSystem
                     cmbStudent.ValueMember = "StudentID";
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error loading students list: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void CmbStudent_SelectedIndexChanged(object sender, EventArgs e)
@@ -280,17 +284,22 @@ namespace SmartCampusManagementSystem
                                    WHERE s.StudentID = @sid";
                     SqlCommand cmd = new SqlCommand(sql, con);
                     cmd.Parameters.AddWithValue("@sid", stuId);
-                    SqlDataReader dr = cmd.ExecuteReader();
-                    if (dr.Read())
+                    using (SqlDataReader dr = cmd.ExecuteReader())
                     {
-                        txtChallanNo.Text = "CH-2027-" + dr["RollNumber"].ToString();
-                        txtHostelFee.Text = dr["HostelRent"].ToString();
-                        txtTransportFee.Text = dr["TransportFee"].ToString();
-                        CalculateTotal();
+                        if (dr.Read())
+                        {
+                            txtChallanNo.Text = "CH-2027-" + dr["RollNumber"].ToString();
+                            txtHostelFee.Text = dr["HostelRent"].ToString();
+                            txtTransportFee.Text = dr["TransportFee"].ToString();
+                            CalculateTotal();
+                        }
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error loading student fee details: " + ex.Message, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         private void CalculateTotal()
@@ -327,7 +336,7 @@ namespace SmartCampusManagementSystem
                                    WHERE (s.RollNumber LIKE @q OR s.FullName LIKE @q OR f.ChallanNo LIKE @q)";
 
                     if (userRole == "Student")
-                        sql += $" AND f.StudentID = {currentStudentID}";
+                        sql += " AND f.StudentID = @sid";
 
                     if (cmbFilterStatus.SelectedIndex > 0)
                         sql += " AND f.Status = @st";
@@ -336,6 +345,8 @@ namespace SmartCampusManagementSystem
 
                     SqlDataAdapter da = new SqlDataAdapter(sql, con);
                     da.SelectCommand.Parameters.AddWithValue("@q", "%" + txtSearch.Text.Trim() + "%");
+                    if (userRole == "Student")
+                        da.SelectCommand.Parameters.AddWithValue("@sid", currentStudentID);
                     if (cmbFilterStatus.SelectedIndex > 0)
                         da.SelectCommand.Parameters.AddWithValue("@st", cmbFilterStatus.SelectedItem.ToString());
 
@@ -376,29 +387,54 @@ namespace SmartCampusManagementSystem
             try
             {
                 string status = cmbStatus.SelectedItem.ToString();
+                int studentId = Convert.ToInt32(cmbStudent.SelectedValue);
                 decimal total = Convert.ToDecimal(txtTotal.Text);
                 decimal paid = status == "Paid" ? total : Convert.ToDecimal(txtPaidAmount.Text);
 
                 using (SqlConnection con = DbHelper.GetConnection())
                 {
                     con.Open();
-                    string sql = @"INSERT INTO Fees (StudentID, ChallanNo, FeeMonth, TuitionFee, HostelFee, TransportFee, TotalAmount, PaidAmount, PaymentMethod, Status)
-                                   VALUES (@sid, @cno, @month, @tuition, @hostel, @trans, @total, @paid, @method, @status)";
-                    SqlCommand cmd = new SqlCommand(sql, con);
-                    cmd.Parameters.AddWithValue("@sid", Convert.ToInt32(cmbStudent.SelectedValue));
-                    cmd.Parameters.AddWithValue("@cno", txtChallanNo.Text.Trim().ToUpper());
-                    cmd.Parameters.AddWithValue("@month", cmbFeeMonth.SelectedItem.ToString());
-                    cmd.Parameters.AddWithValue("@tuition", Convert.ToDecimal(txtTuition.Text));
-                    cmd.Parameters.AddWithValue("@hostel", Convert.ToDecimal(txtHostelFee.Text));
-                    cmd.Parameters.AddWithValue("@trans", Convert.ToDecimal(txtTransportFee.Text));
-                    cmd.Parameters.AddWithValue("@total", total);
-                    cmd.Parameters.AddWithValue("@paid", paid);
-                    cmd.Parameters.AddWithValue("@method", cmbPaymentMethod.SelectedItem.ToString());
-                    cmd.Parameters.AddWithValue("@status", status);
-                    cmd.ExecuteNonQuery();
+                    using (SqlTransaction tx = con.BeginTransaction())
+                    {
+                        try
+                        {
+                            string sql = @"INSERT INTO Fees
+                                               (StudentID, ChallanNo, FeeMonth, TuitionFee, HostelFee, TransportFee,
+                                                TotalAmount, PaidAmount, PaymentMethod, PaymentDate, Status,
+                                                FeeCategory, Amount, DueDate)
+                                           VALUES
+                                               (@sid, @cno, @month, @tuition, @hostel, @trans,
+                                                @total, @paid, @method, GETDATE(), @status,
+                                                'Monthly Challan', @amount, DATEADD(DAY, 10, GETDATE()))";
+
+                            using (SqlCommand cmd = new SqlCommand(sql, con, tx))
+                            {
+                                cmd.Parameters.AddWithValue("@sid", studentId);
+                                cmd.Parameters.AddWithValue("@cno", txtChallanNo.Text.Trim().ToUpper());
+                                cmd.Parameters.AddWithValue("@month", cmbFeeMonth.SelectedItem.ToString());
+                                cmd.Parameters.AddWithValue("@tuition", Convert.ToDecimal(txtTuition.Text));
+                                cmd.Parameters.AddWithValue("@hostel", Convert.ToDecimal(txtHostelFee.Text));
+                                cmd.Parameters.AddWithValue("@trans", Convert.ToDecimal(txtTransportFee.Text));
+                                cmd.Parameters.AddWithValue("@total", total);
+                                cmd.Parameters.AddWithValue("@paid", paid);
+                                cmd.Parameters.AddWithValue("@method", cmbPaymentMethod.SelectedItem.ToString());
+                                cmd.Parameters.AddWithValue("@status", status);
+                                cmd.Parameters.AddWithValue("@amount", total);
+                                cmd.ExecuteNonQuery();
+                            }
+
+                            SyncStudentFeeStatus(con, tx, studentId);
+                            tx.Commit();
+                        }
+                        catch
+                        {
+                            tx.Rollback();
+                            throw;
+                        }
+                    }
                 }
 
-                MessageBox.Show($"Fee challan saved! Student Fee Status synced as '{status}'.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show($"Fee challan saved! Student Fee Status synced.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 ClearForm();
                 LoadFeesData();
             }
@@ -413,24 +449,42 @@ namespace SmartCampusManagementSystem
 
         private void BtnUpdateFee_Click(object sender, EventArgs e)
         {
-            if (selectedFeeID == 0) return;
+            if (selectedFeeID == 0 || cmbStudent.SelectedValue == null) return;
             try
             {
                 string status = cmbStatus.SelectedItem.ToString();
+                int studentId = Convert.ToInt32(cmbStudent.SelectedValue);
                 decimal total = Convert.ToDecimal(txtTotal.Text);
                 decimal paid = status == "Paid" ? total : Convert.ToDecimal(txtPaidAmount.Text);
 
                 using (SqlConnection con = DbHelper.GetConnection())
                 {
                     con.Open();
-                    string sql = @"UPDATE Fees SET PaidAmount=@paid, PaymentMethod=@method, Status=@status, PaymentDate=GETDATE()
-                                   WHERE FeeID=@id";
-                    SqlCommand cmd = new SqlCommand(sql, con);
-                    cmd.Parameters.AddWithValue("@paid", paid);
-                    cmd.Parameters.AddWithValue("@method", cmbPaymentMethod.SelectedItem.ToString());
-                    cmd.Parameters.AddWithValue("@status", status);
-                    cmd.Parameters.AddWithValue("@id", selectedFeeID);
-                    cmd.ExecuteNonQuery();
+                    using (SqlTransaction tx = con.BeginTransaction())
+                    {
+                        try
+                        {
+                            string sql = @"UPDATE Fees
+                                           SET PaidAmount=@paid, PaymentMethod=@method, Status=@status, PaymentDate=GETDATE()
+                                           WHERE FeeID=@id";
+                            using (SqlCommand cmd = new SqlCommand(sql, con, tx))
+                            {
+                                cmd.Parameters.AddWithValue("@paid", paid);
+                                cmd.Parameters.AddWithValue("@method", cmbPaymentMethod.SelectedItem.ToString());
+                                cmd.Parameters.AddWithValue("@status", status);
+                                cmd.Parameters.AddWithValue("@id", selectedFeeID);
+                                cmd.ExecuteNonQuery();
+                            }
+
+                            SyncStudentFeeStatus(con, tx, studentId);
+                            tx.Commit();
+                        }
+                        catch
+                        {
+                            tx.Rollback();
+                            throw;
+                        }
+                    }
                 }
 
                 MessageBox.Show($"Fee record updated to '{status}' and synced with Student profile!", "Updated", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -445,17 +499,34 @@ namespace SmartCampusManagementSystem
 
         private void BtnDelete_Click(object sender, EventArgs e)
         {
-            if (selectedFeeID == 0) return;
+            if (selectedFeeID == 0 || cmbStudent.SelectedValue == null) return;
             if (MessageBox.Show("Are you sure you want to delete this fee challan?", "Confirm Delete", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
             try
             {
+                int studentId = Convert.ToInt32(cmbStudent.SelectedValue);
                 using (SqlConnection con = DbHelper.GetConnection())
                 {
                     con.Open();
-                    SqlCommand cmd = new SqlCommand("DELETE FROM Fees WHERE FeeID=@id", con);
-                    cmd.Parameters.AddWithValue("@id", selectedFeeID);
-                    cmd.ExecuteNonQuery();
+                    using (SqlTransaction tx = con.BeginTransaction())
+                    {
+                        try
+                        {
+                            using (SqlCommand cmd = new SqlCommand("DELETE FROM Fees WHERE FeeID=@id", con, tx))
+                            {
+                                cmd.Parameters.AddWithValue("@id", selectedFeeID);
+                                cmd.ExecuteNonQuery();
+                            }
+
+                            SyncStudentFeeStatus(con, tx, studentId);
+                            tx.Commit();
+                        }
+                        catch
+                        {
+                            tx.Rollback();
+                            throw;
+                        }
+                    }
                 }
                 MessageBox.Show("Fee challan deleted successfully!", "Deleted", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 ClearForm();
@@ -464,6 +535,24 @@ namespace SmartCampusManagementSystem
             catch (Exception ex)
             {
                 MessageBox.Show("Delete Error: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void SyncStudentFeeStatus(SqlConnection con, SqlTransaction tx, int studentId)
+        {
+            int unpaidCount = 0;
+            using (SqlCommand countCmd = new SqlCommand("SELECT COUNT(*) FROM Fees WHERE StudentID=@sid AND Status='Unpaid'", con, tx))
+            {
+                countCmd.Parameters.AddWithValue("@sid", studentId);
+                unpaidCount = Convert.ToInt32(countCmd.ExecuteScalar());
+            }
+
+            string newStatus = unpaidCount > 0 ? "Unpaid" : "Paid";
+            using (SqlCommand updateCmd = new SqlCommand("UPDATE Students SET FeeStatus=@st WHERE StudentID=@sid", con, tx))
+            {
+                updateCmd.Parameters.AddWithValue("@st", newStatus);
+                updateCmd.Parameters.AddWithValue("@sid", studentId);
+                updateCmd.ExecuteNonQuery();
             }
         }
 
