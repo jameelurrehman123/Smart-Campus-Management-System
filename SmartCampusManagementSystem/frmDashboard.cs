@@ -281,7 +281,10 @@ namespace SmartCampusManagementSystem
                 default:
                     AddNavButton("📊   Enrollments (Results)", btnY, (s, e) => ShowReadOnlyReportView("📊  My Examination Results & Grades",
                         $@"SELECT c.CourseCode AS [Course Code], c.CourseName AS [Course Title], c.CreditHours AS [Credits],
-                                  ISNULL(CAST(e.Marks AS VARCHAR), 'Pending') AS [Marks], ISNULL(e.Grade, 'Pending') AS [Grade]
+                                  CASE WHEN EXISTS (SELECT 1 FROM ExamSchedules es WHERE es.CourseID = c.CourseID AND es.ResultStatus = 'Published')
+                                       THEN ISNULL(CAST(e.Marks AS VARCHAR), 'Pending') ELSE 'Pending' END AS [Marks],
+                                  CASE WHEN EXISTS (SELECT 1 FROM ExamSchedules es WHERE es.CourseID = c.CourseID AND es.ResultStatus = 'Published')
+                                       THEN ISNULL(e.Grade, 'Pending') ELSE 'Pending' END AS [Grade]
                            FROM Enrollments e INNER JOIN Courses c ON e.CourseID = c.CourseID
                            WHERE e.StudentID = {currentStudentID}")); btnY += stepY;
                     AddNavButton("💳   Fees (My Challans)", btnY, (s, e) => ShowReadOnlyReportView("💳  My Fee Challans & Payment Status",
@@ -310,8 +313,9 @@ namespace SmartCampusManagementSystem
             {
                 Session.LogAudit("LOGOUT", userRole, "User signed out.");
                 Session.Clear();
-                this.Hide();
-                new frmLogin().Show();
+                frmLogin login = new frmLogin();
+                login.Show();
+                this.Close();
             };
             pnlSidebar.Controls.Add(btnLogout);
         }
@@ -654,7 +658,14 @@ namespace SmartCampusManagementSystem
                     break;
 
                 default:
-                    AddActionChip(pnlActions, "📊 My Exam Results", navy, ref startX, btnW, gap, (s, e) => ShowReadOnlyReportView("📊  My Examination Results", $"SELECT c.CourseCode, c.CourseName, ISNULL(CAST(e.Marks AS VARCHAR),'Pending') AS Marks, ISNULL(e.Grade,'Pending') AS Grade FROM Enrollments e INNER JOIN Courses c ON e.CourseID=c.CourseID WHERE e.StudentID={currentStudentID}"));
+                    AddActionChip(pnlActions, "📊 My Exam Results", navy, ref startX, btnW, gap, (s, e) => ShowReadOnlyReportView("📊  My Examination Results",
+                        $@"SELECT c.CourseCode, c.CourseName,
+                                  CASE WHEN EXISTS (SELECT 1 FROM ExamSchedules es WHERE es.CourseID = c.CourseID AND es.ResultStatus = 'Published')
+                                       THEN ISNULL(CAST(e.Marks AS VARCHAR),'Pending') ELSE 'Pending' END AS Marks,
+                                  CASE WHEN EXISTS (SELECT 1 FROM ExamSchedules es WHERE es.CourseID = c.CourseID AND es.ResultStatus = 'Published')
+                                       THEN ISNULL(e.Grade,'Pending') ELSE 'Pending' END AS Grade
+                           FROM Enrollments e INNER JOIN Courses c ON e.CourseID=c.CourseID
+                           WHERE e.StudentID={currentStudentID}"));
                     AddActionChip(pnlActions, "💳 My Fee Challans", darkEmerald, ref startX, btnW, gap, (s, e) => ShowReadOnlyReportView("💳  My Fee Challans", $"SELECT FeeID, FeeCategory, FeeMonth, Amount, DueDate, Status FROM Fees WHERE StudentID={currentStudentID}"));
                     AddActionChip(pnlActions, "🎓 Scholarships", gold, ref startX, btnW, gap, (s, e) => ShowStudentScholarshipView());
                     AddActionChip(pnlActions, "📅 Courses & Faculty", Color.FromArgb(51, 65, 85), ref startX, btnW, gap, (s, e) => ShowStudentTimetableView());
@@ -1034,8 +1045,10 @@ namespace SmartCampusManagementSystem
                     break;
                 default:
                     query = $@"SELECT c.CourseCode AS [Code], c.CourseName AS [Course], t.FullName AS [Teacher],
-                                      ISNULL(CAST(e.Marks AS VARCHAR), 'Pending') AS [Marks],
-                                      ISNULL(e.Grade, 'Pending') AS [Grade]
+                                      CASE WHEN EXISTS (SELECT 1 FROM ExamSchedules es WHERE es.CourseID = c.CourseID AND es.ResultStatus = 'Published')
+                                           THEN ISNULL(CAST(e.Marks AS VARCHAR), 'Pending') ELSE 'Pending' END AS [Marks],
+                                      CASE WHEN EXISTS (SELECT 1 FROM ExamSchedules es WHERE es.CourseID = c.CourseID AND es.ResultStatus = 'Published')
+                                           THEN ISNULL(e.Grade, 'Pending') ELSE 'Pending' END AS [Grade]
                                FROM Enrollments e INNER JOIN Courses c ON e.CourseID = c.CourseID
                                INNER JOIN Teachers t ON c.TeacherID = t.TeacherID
                                WHERE e.StudentID = {currentStudentID}";
@@ -1569,7 +1582,7 @@ namespace SmartCampusManagementSystem
                 int empId = Convert.ToInt32(dgvStaff.SelectedRows[0].Cells["EmployeeID"].Value);
                 string roleName = dgvStaff.SelectedRows[0].Cells["Role"].Value.ToString();
                 string uname = dgvStaff.SelectedRows[0].Cells["Username"].Value.ToString();
-                string tempPass = SecurityHelper.GetRolePrefix(roleName) + "123";
+                string tempPass = SecurityHelper.GenerateTempPassword(10);
                 string salt = SecurityHelper.GenerateSalt();
                 string hash = SecurityHelper.HashPassword(tempPass, salt);
 
@@ -1615,26 +1628,79 @@ namespace SmartCampusManagementSystem
                 using (SqlConnection con = DbHelper.GetConnection())
                 {
                     con.Open();
-                    int roleId = 0;
-                    using (SqlCommand cmdR = new SqlCommand("SELECT TOP 1 RoleID FROM Roles WHERE RoleName = @r", con))
+                    using (SqlTransaction tx = con.BeginTransaction())
                     {
-                        cmdR.Parameters.AddWithValue("@r", newRole);
-                        object ro = cmdR.ExecuteScalar();
-                        if (ro != null && ro != DBNull.Value) roleId = Convert.ToInt32(ro);
-                    }
-                    using (SqlCommand cmdE = new SqlCommand("UPDATE Employees SET Designation = @r, Category = @c WHERE EmployeeID = @eid", con))
-                    {
-                        cmdE.Parameters.AddWithValue("@r", newRole);
-                        cmdE.Parameters.AddWithValue("@c", newCat);
-                        cmdE.Parameters.AddWithValue("@eid", empId);
-                        cmdE.ExecuteNonQuery();
-                    }
-                    using (SqlCommand cmdU = new SqlCommand("UPDATE Users SET [Role] = @r, RoleID = @rid WHERE EmployeeID = @eid", con))
-                    {
-                        cmdU.Parameters.AddWithValue("@r", newRole);
-                        cmdU.Parameters.AddWithValue("@rid", roleId);
-                        cmdU.Parameters.AddWithValue("@eid", empId);
-                        cmdU.ExecuteNonQuery();
+                        try
+                        {
+                            int roleId = 0;
+                            using (SqlCommand cmdR = new SqlCommand("SELECT TOP 1 RoleID FROM Roles WHERE RoleName = @r", con, tx))
+                            {
+                                cmdR.Parameters.AddWithValue("@r", newRole);
+                                object ro = cmdR.ExecuteScalar();
+                                if (ro != null && ro != DBNull.Value) roleId = Convert.ToInt32(ro);
+                            }
+
+                            int? teacherId = null;
+                            if (newRole == "Teacher")
+                            {
+                                using (SqlCommand cmdChk = new SqlCommand("SELECT LegacyTeacherID, FullName, Email, Phone, DepartmentID FROM Employees WHERE EmployeeID = @eid", con, tx))
+                                {
+                                    cmdChk.Parameters.AddWithValue("@eid", empId);
+                                    using (SqlDataReader dr = cmdChk.ExecuteReader())
+                                    {
+                                        if (dr.Read())
+                                        {
+                                            if (dr["LegacyTeacherID"] != DBNull.Value)
+                                            {
+                                                teacherId = Convert.ToInt32(dr["LegacyTeacherID"]);
+                                            }
+                                            else
+                                            {
+                                                string fn = dr["FullName"].ToString();
+                                                string em = dr["Email"] == DBNull.Value ? "" : dr["Email"].ToString();
+                                                string ph = dr["Phone"] == DBNull.Value ? "" : dr["Phone"].ToString();
+                                                int did = dr["DepartmentID"] == DBNull.Value ? 1 : Convert.ToInt32(dr["DepartmentID"]);
+                                                dr.Close();
+
+                                                using (SqlCommand cmdT = new SqlCommand("INSERT INTO Teachers (FullName, Designation, Email, Phone, DepartmentID) OUTPUT INSERTED.TeacherID VALUES (@n, 'Lecturer', @em, @ph, @d)", con, tx))
+                                                {
+                                                    cmdT.Parameters.AddWithValue("@n", fn);
+                                                    cmdT.Parameters.AddWithValue("@em", em);
+                                                    cmdT.Parameters.AddWithValue("@ph", ph);
+                                                    cmdT.Parameters.AddWithValue("@d", did);
+                                                    teacherId = Convert.ToInt32(cmdT.ExecuteScalar());
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            using (SqlCommand cmdE = new SqlCommand("UPDATE Employees SET Designation = @r, Category = @c, LegacyTeacherID = COALESCE(@tid, LegacyTeacherID) WHERE EmployeeID = @eid", con, tx))
+                            {
+                                cmdE.Parameters.AddWithValue("@r", newRole);
+                                cmdE.Parameters.AddWithValue("@c", newCat);
+                                cmdE.Parameters.AddWithValue("@tid", (object)teacherId ?? DBNull.Value);
+                                cmdE.Parameters.AddWithValue("@eid", empId);
+                                cmdE.ExecuteNonQuery();
+                            }
+
+                            using (SqlCommand cmdU = new SqlCommand("UPDATE Users SET [Role] = @r, RoleID = @rid, TeacherID = COALESCE(@tid, TeacherID) WHERE EmployeeID = @eid", con, tx))
+                            {
+                                cmdU.Parameters.AddWithValue("@r", newRole);
+                                cmdU.Parameters.AddWithValue("@rid", roleId);
+                                cmdU.Parameters.AddWithValue("@tid", (object)teacherId ?? DBNull.Value);
+                                cmdU.Parameters.AddWithValue("@eid", empId);
+                                cmdU.ExecuteNonQuery();
+                            }
+
+                            tx.Commit();
+                        }
+                        catch
+                        {
+                            tx.Rollback();
+                            throw;
+                        }
                     }
                 }
                 Session.LogAudit("ROLE_UPDATED", "Admin", $"Changed EmployeeID {empId} role to {newRole}");
