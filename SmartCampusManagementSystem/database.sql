@@ -1,0 +1,698 @@
+USE [master]
+GO
+/****** Object:  Database [SCMS_DB]    Script Date: 12/22/2026 6:09:54 PM ******/
+CREATE DATABASE [SCMS_DB]
+ CONTAINMENT = NONE
+ ON  PRIMARY 
+( NAME = N'SCMS_DB', FILENAME = N'C:\Program Files\Microsoft SQL Server\MSSQL17.SQLEXPRESS\MSSQL\DATA\SCMS_DB.mdf' , SIZE = 73728KB , MAXSIZE = UNLIMITED, FILEGROWTH = 65536KB )
+ LOG ON 
+( NAME = N'SCMS_DB_log', FILENAME = N'C:\Program Files\Microsoft SQL Server\MSSQL17.SQLEXPRESS\MSSQL\DATA\SCMS_DB_log.ldf' , SIZE = 8192KB , MAXSIZE = 2048GB , FILEGROWTH = 65536KB )
+ WITH CATALOG_COLLATION = DATABASE_DEFAULT, LEDGER = OFF
+GO
+ALTER DATABASE [SCMS_DB] SET COMPATIBILITY_LEVEL = 170
+GO
+IF (1 = FULLTEXTSERVICEPROPERTY('IsFullTextInstalled'))
+begin
+EXEC [SCMS_DB].[dbo].[sp_fulltext_database] @action = 'enable'
+end
+GO
+ALTER DATABASE [SCMS_DB] SET ANSI_NULL_DEFAULT OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET ANSI_NULLS OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET ANSI_PADDING OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET ANSI_WARNINGS OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET ARITHABORT OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET AUTO_CLOSE ON 
+GO
+ALTER DATABASE [SCMS_DB] SET AUTO_SHRINK OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET AUTO_UPDATE_STATISTICS ON 
+GO
+ALTER DATABASE [SCMS_DB] SET CURSOR_CLOSE_ON_COMMIT OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET CURSOR_DEFAULT  GLOBAL 
+GO
+ALTER DATABASE [SCMS_DB] SET CONCAT_NULL_YIELDS_NULL OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET NUMERIC_ROUNDABORT OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET QUOTED_IDENTIFIER OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET RECURSIVE_TRIGGERS OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET  ENABLE_BROKER 
+GO
+ALTER DATABASE [SCMS_DB] SET AUTO_UPDATE_STATISTICS_ASYNC OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET DATE_CORRELATION_OPTIMIZATION OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET TRUSTWORTHY OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET ALLOW_SNAPSHOT_ISOLATION OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET PARAMETERIZATION SIMPLE 
+GO
+ALTER DATABASE [SCMS_DB] SET READ_COMMITTED_SNAPSHOT OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET HONOR_BROKER_PRIORITY OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET RECOVERY SIMPLE 
+GO
+ALTER DATABASE [SCMS_DB] SET  MULTI_USER 
+GO
+ALTER DATABASE [SCMS_DB] SET PAGE_VERIFY CHECKSUM  
+GO
+ALTER DATABASE [SCMS_DB] SET DB_CHAINING OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET FILESTREAM( NON_TRANSACTED_ACCESS = OFF ) 
+GO
+ALTER DATABASE [SCMS_DB] SET TARGET_RECOVERY_TIME = 60 SECONDS 
+GO
+ALTER DATABASE [SCMS_DB] SET DELAYED_DURABILITY = DISABLED 
+GO
+ALTER DATABASE [SCMS_DB] SET OPTIMIZED_LOCKING = OFF 
+GO
+ALTER DATABASE [SCMS_DB] SET ACCELERATED_DATABASE_RECOVERY = OFF  
+GO
+ALTER DATABASE [SCMS_DB] SET QUERY_STORE = ON
+GO
+ALTER DATABASE [SCMS_DB] SET QUERY_STORE (OPERATION_MODE = READ_WRITE, CLEANUP_POLICY = (STALE_QUERY_THRESHOLD_DAYS = 30), DATA_FLUSH_INTERVAL_SECONDS = 900, INTERVAL_LENGTH_MINUTES = 60, MAX_STORAGE_SIZE_MB = 1000, QUERY_CAPTURE_MODE = AUTO, SIZE_BASED_CLEANUP_MODE = AUTO, MAX_PLANS_PER_QUERY = 200, WAIT_STATS_CAPTURE_MODE = ON)
+GO
+USE [SCMS_DB]
+GO
+/****** Object:  UserDefinedFunction [dbo].[fn_HashPassword]    Script Date: 12/22/2026 6:09:54 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+
+CREATE FUNCTION [dbo].[fn_HashPassword](@PlainPassword NVARCHAR(100), @Salt NVARCHAR(64))
+RETURNS NVARCHAR(128)
+AS
+BEGIN
+    DECLARE @Combined VARCHAR(300) = CAST(@Salt AS VARCHAR(100)) + CAST(@PlainPassword AS VARCHAR(100));
+    RETURN LOWER(CONVERT(VARCHAR(128), HASHBYTES('SHA2_256', @Combined), 2));
+END
+GO
+/****** Object:  Table [dbo].[AuditLogs]    Script Date: 12/22/2026 6:09:54 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[AuditLogs](
+	[LogID] [int] IDENTITY(1,1) NOT NULL,
+	[UserID] [int] NULL,
+	[Username] [nvarchar](50) NULL,
+	[RoleName] [nvarchar](50) NULL,
+	[ActionType] [nvarchar](50) NULL,
+	[ModuleName] [nvarchar](50) NULL,
+	[Details] [nvarchar](300) NULL,
+	[CreatedAt] [datetime] NOT NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[LogID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Courses]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Courses](
+	[CourseID] [int] IDENTITY(1,1) NOT NULL,
+	[CourseCode] [varchar](20) NOT NULL,
+	[CourseName] [varchar](100) NOT NULL,
+	[CreditHours] [int] NOT NULL,
+	[Semester] [int] NOT NULL,
+	[DepartmentID] [int] NOT NULL,
+	[TeacherID] [int] NOT NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[CourseID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+UNIQUE NONCLUSTERED 
+(
+	[CourseCode] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Departments]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Departments](
+	[DepartmentID] [int] IDENTITY(1,1) NOT NULL,
+	[DepartmentName] [varchar](100) NOT NULL,
+	[HeadOfDepartment] [varchar](100) NULL,
+	[Phone] [varchar](20) NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[DepartmentID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+UNIQUE NONCLUSTERED 
+(
+	[DepartmentName] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Employees]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Employees](
+	[EmployeeID] [int] IDENTITY(1,1) NOT NULL,
+	[EmpCode] [nvarchar](20) NOT NULL,
+	[FullName] [nvarchar](100) NOT NULL,
+	[Gender] [nvarchar](15) NULL,
+	[Designation] [nvarchar](60) NOT NULL,
+	[Category] [nvarchar](40) NOT NULL,
+	[DepartmentID] [int] NULL,
+	[Phone] [nvarchar](25) NULL,
+	[Email] [nvarchar](100) NULL,
+	[JoiningDate] [date] NOT NULL,
+	[EmploymentStatus] [nvarchar](20) NOT NULL,
+	[LegacyTeacherID] [int] NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[EmployeeID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+UNIQUE NONCLUSTERED 
+(
+	[EmpCode] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Enrollments]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Enrollments](
+	[EnrollmentID] [int] IDENTITY(1,1) NOT NULL,
+	[StudentID] [int] NOT NULL,
+	[CourseID] [int] NOT NULL,
+	[EnrollmentDate] [date] NOT NULL,
+	[Marks] [int] NULL,
+	[Grade] [varchar](5) NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[EnrollmentID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+ CONSTRAINT [UQ_Student_Course] UNIQUE NONCLUSTERED 
+(
+	[StudentID] ASC,
+	[CourseID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[ExamSchedules]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[ExamSchedules](
+	[ExamID] [int] IDENTITY(1,1) NOT NULL,
+	[CourseID] [int] NOT NULL,
+	[ExamType] [nvarchar](30) NOT NULL,
+	[ExamDate] [date] NOT NULL,
+	[StartTime] [nvarchar](20) NOT NULL,
+	[RoomNo] [nvarchar](30) NOT NULL,
+	[ResultStatus] [nvarchar](25) NOT NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[ExamID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Fees]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Fees](
+	[FeeID] [int] IDENTITY(1,1) NOT NULL,
+	[StudentID] [int] NOT NULL,
+	[ChallanNo] [varchar](30) NOT NULL,
+	[FeeMonth] [varchar](30) NOT NULL,
+	[TuitionFee] [decimal](10, 2) NOT NULL,
+	[HostelFee] [decimal](10, 2) NOT NULL,
+	[TransportFee] [decimal](10, 2) NOT NULL,
+	[TotalAmount] [decimal](10, 2) NOT NULL,
+	[PaidAmount] [decimal](10, 2) NOT NULL,
+	[PaymentMethod] [varchar](30) NOT NULL,
+	[PaymentDate] [date] NOT NULL,
+	[Status] [varchar](15) NOT NULL,
+	[FeeCategory] [nvarchar](50) NOT NULL,
+	[Amount] [decimal](18, 2) NOT NULL,
+	[DueDate] [date] NOT NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[FeeID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+UNIQUE NONCLUSTERED 
+(
+	[ChallanNo] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+ CONSTRAINT [UQ_Student_FeeMonth] UNIQUE NONCLUSTERED 
+(
+	[StudentID] ASC,
+	[FeeMonth] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Hostels]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Hostels](
+	[HostelID] [int] IDENTITY(1,1) NOT NULL,
+	[HostelName] [varchar](100) NOT NULL,
+	[RoomNumber] [varchar](20) NOT NULL,
+	[BedCapacity] [int] NOT NULL,
+	[MonthlyRent] [decimal](10, 2) NOT NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[HostelID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+UNIQUE NONCLUSTERED 
+(
+	[RoomNumber] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[InstitutionalRequests]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[InstitutionalRequests](
+	[RequestID] [int] IDENTITY(1,1) NOT NULL,
+	[RequestTitle] [nvarchar](120) NOT NULL,
+	[DepartmentOrUnit] [nvarchar](60) NOT NULL,
+	[RequestedBy] [nvarchar](80) NOT NULL,
+	[Details] [nvarchar](300) NOT NULL,
+	[RequestDate] [date] NOT NULL,
+	[ApprovalStatus] [nvarchar](20) NOT NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[RequestID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Permissions]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Permissions](
+	[PermissionID] [int] IDENTITY(1,1) NOT NULL,
+	[PermissionCode] [nvarchar](60) NOT NULL,
+	[ModuleName] [nvarchar](50) NOT NULL,
+	[Description] [nvarchar](150) NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[PermissionID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+UNIQUE NONCLUSTERED 
+(
+	[PermissionCode] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[RolePermissions]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[RolePermissions](
+	[RoleID] [int] NOT NULL,
+	[PermissionID] [int] NOT NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[RoleID] ASC,
+	[PermissionID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Roles]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Roles](
+	[RoleID] [int] IDENTITY(1,1) NOT NULL,
+	[RoleName] [nvarchar](50) NOT NULL,
+	[PortalCategory] [nvarchar](30) NOT NULL,
+	[Description] [nvarchar](200) NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[RoleID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+UNIQUE NONCLUSTERED 
+(
+	[RoleName] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[SecurityIncidents]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[SecurityIncidents](
+	[IncidentID] [int] IDENTITY(1,1) NOT NULL,
+	[IncidentTitle] [nvarchar](120) NOT NULL,
+	[Location] [nvarchar](80) NOT NULL,
+	[Severity] [nvarchar](20) NOT NULL,
+	[Description] [nvarchar](500) NOT NULL,
+	[ReportedAt] [datetime] NOT NULL,
+	[Status] [nvarchar](25) NOT NULL,
+	[ReportedByEmployeeID] [int] NULL,
+	[ReportedBy] [nvarchar](100) NOT NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[IncidentID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Students]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Students](
+	[StudentID] [int] IDENTITY(1,1) NOT NULL,
+	[RollNumber] [varchar](10) NOT NULL,
+	[FullName] [varchar](100) NOT NULL,
+	[Gender] [varchar](10) NOT NULL,
+	[DateOfBirth] [date] NOT NULL,
+	[Email] [varchar](100) NULL,
+	[Phone] [varchar](20) NULL,
+	[City] [varchar](50) NULL,
+	[Semester] [int] NOT NULL,
+	[AdmissionDate] [date] NOT NULL,
+	[DepartmentID] [int] NOT NULL,
+	[TransportID] [int] NULL,
+	[HostelID] [int] NULL,
+	[FeeStatus] [varchar](15) NOT NULL,
+	[AccountStatus] [nvarchar](20) NOT NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[StudentID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+UNIQUE NONCLUSTERED 
+(
+	[RollNumber] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Teachers]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Teachers](
+	[TeacherID] [int] IDENTITY(1,1) NOT NULL,
+	[FullName] [varchar](100) NOT NULL,
+	[Gender] [varchar](10) NOT NULL,
+	[Email] [varchar](100) NOT NULL,
+	[Phone] [varchar](20) NULL,
+	[Designation] [varchar](50) NOT NULL,
+	[JoiningDate] [date] NOT NULL,
+	[DepartmentID] [int] NOT NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[TeacherID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+UNIQUE NONCLUSTERED 
+(
+	[Email] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Transport]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Transport](
+	[TransportID] [int] IDENTITY(1,1) NOT NULL,
+	[RouteNumber] [varchar](20) NOT NULL,
+	[BusNumber] [varchar](20) NOT NULL,
+	[RouteAreas] [varchar](200) NOT NULL,
+	[MorningTiming] [varchar](20) NOT NULL,
+	[ReturnTiming] [varchar](20) NOT NULL,
+	[DriverName] [varchar](100) NOT NULL,
+	[DriverPhone] [varchar](20) NOT NULL,
+	[MonthlyFee] [decimal](10, 2) NOT NULL,
+	[TotalSeats] [int] NOT NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[TransportID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+UNIQUE NONCLUSTERED 
+(
+	[BusNumber] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+UNIQUE NONCLUSTERED 
+(
+	[RouteNumber] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Users]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Users](
+	[UserID] [int] IDENTITY(1,1) NOT NULL,
+	[Username] [varchar](50) NOT NULL,
+	[PasswordHash] [varchar](100) NOT NULL,
+	[Role] [nvarchar](50) NOT NULL,
+	[FullName] [varchar](100) NOT NULL,
+	[IsActive] [bit] NOT NULL,
+	[TeacherID] [int] NULL,
+	[StudentID] [int] NULL,
+	[EmployeeID] [int] NULL,
+	[RoleID] [int] NULL,
+	[PasswordSalt] [nvarchar](64) NULL,
+	[MustChangePassword] [bit] NOT NULL,
+	[LastLoginAt] [datetime] NULL,
+	[Password] [nvarchar](100) NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[UserID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY],
+UNIQUE NONCLUSTERED 
+(
+	[Username] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Visitors]    Script Date: 12/22/2026 6:09:55 PM ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Visitors](
+	[VisitorID] [int] IDENTITY(1,1) NOT NULL,
+	[VisitorName] [nvarchar](100) NOT NULL,
+	[CNIC] [nvarchar](20) NOT NULL,
+	[Phone] [nvarchar](20) NULL,
+	[Purpose] [nvarchar](150) NOT NULL,
+	[PersonToMeet] [nvarchar](100) NOT NULL,
+	[GatePassNo] [nvarchar](20) NOT NULL,
+	[EntryTime] [datetime] NOT NULL,
+	[ExitTime] [datetime] NULL,
+	[Status] [nvarchar](20) NOT NULL,
+	[LoggedByEmployeeID] [int] NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[VisitorID] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Index [UX_Users_EmployeeID]    Script Date: 12/22/2026 6:09:55 PM ******/
+CREATE UNIQUE NONCLUSTERED INDEX [UX_Users_EmployeeID] ON [dbo].[Users]
+(
+	[EmployeeID] ASC
+)
+WHERE ([EmployeeID] IS NOT NULL)
+WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, IGNORE_DUP_KEY = OFF, DROP_EXISTING = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+GO
+/****** Object:  Index [UX_Users_StudentID]    Script Date: 12/22/2026 6:09:55 PM ******/
+CREATE UNIQUE NONCLUSTERED INDEX [UX_Users_StudentID] ON [dbo].[Users]
+(
+	[StudentID] ASC
+)
+WHERE ([StudentID] IS NOT NULL)
+WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, IGNORE_DUP_KEY = OFF, DROP_EXISTING = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+GO
+ALTER TABLE [dbo].[AuditLogs] ADD  DEFAULT (getdate()) FOR [CreatedAt]
+GO
+ALTER TABLE [dbo].[Employees] ADD  DEFAULT ('Male') FOR [Gender]
+GO
+ALTER TABLE [dbo].[Employees] ADD  DEFAULT (getdate()) FOR [JoiningDate]
+GO
+ALTER TABLE [dbo].[Employees] ADD  DEFAULT ('Active') FOR [EmploymentStatus]
+GO
+ALTER TABLE [dbo].[Enrollments] ADD  DEFAULT (getdate()) FOR [EnrollmentDate]
+GO
+ALTER TABLE [dbo].[ExamSchedules] ADD  DEFAULT ('Pending') FOR [ResultStatus]
+GO
+ALTER TABLE [dbo].[Fees] ADD  DEFAULT ((0)) FOR [HostelFee]
+GO
+ALTER TABLE [dbo].[Fees] ADD  DEFAULT ((0)) FOR [TransportFee]
+GO
+ALTER TABLE [dbo].[Fees] ADD  DEFAULT ((0)) FOR [TotalAmount]
+GO
+ALTER TABLE [dbo].[Fees] ADD  DEFAULT ((0)) FOR [PaidAmount]
+GO
+ALTER TABLE [dbo].[Fees] ADD  DEFAULT ('Online Transfer') FOR [PaymentMethod]
+GO
+ALTER TABLE [dbo].[Fees] ADD  DEFAULT (getdate()) FOR [PaymentDate]
+GO
+ALTER TABLE [dbo].[Fees] ADD  DEFAULT ('Unpaid') FOR [Status]
+GO
+ALTER TABLE [dbo].[Fees] ADD  DEFAULT ('Tuition Fee') FOR [FeeCategory]
+GO
+ALTER TABLE [dbo].[Fees] ADD  DEFAULT ((35000)) FOR [Amount]
+GO
+ALTER TABLE [dbo].[Fees] ADD  DEFAULT (dateadd(day,(15),getdate())) FOR [DueDate]
+GO
+ALTER TABLE [dbo].[Hostels] ADD  DEFAULT ((3)) FOR [BedCapacity]
+GO
+ALTER TABLE [dbo].[InstitutionalRequests] ADD  DEFAULT (getdate()) FOR [RequestDate]
+GO
+ALTER TABLE [dbo].[InstitutionalRequests] ADD  DEFAULT ('Pending') FOR [ApprovalStatus]
+GO
+ALTER TABLE [dbo].[SecurityIncidents] ADD  DEFAULT (getdate()) FOR [ReportedAt]
+GO
+ALTER TABLE [dbo].[SecurityIncidents] ADD  DEFAULT ('Open') FOR [Status]
+GO
+ALTER TABLE [dbo].[SecurityIncidents] ADD  DEFAULT ('security01') FOR [ReportedBy]
+GO
+ALTER TABLE [dbo].[Students] ADD  DEFAULT (getdate()) FOR [AdmissionDate]
+GO
+ALTER TABLE [dbo].[Students] ADD  DEFAULT ('Unpaid') FOR [FeeStatus]
+GO
+ALTER TABLE [dbo].[Students] ADD  DEFAULT ('Active') FOR [AccountStatus]
+GO
+ALTER TABLE [dbo].[Teachers] ADD  DEFAULT (getdate()) FOR [JoiningDate]
+GO
+ALTER TABLE [dbo].[Transport] ADD  DEFAULT ((45)) FOR [TotalSeats]
+GO
+ALTER TABLE [dbo].[Users] ADD  DEFAULT ((1)) FOR [IsActive]
+GO
+ALTER TABLE [dbo].[Users] ADD  DEFAULT ((1)) FOR [MustChangePassword]
+GO
+ALTER TABLE [dbo].[Visitors] ADD  DEFAULT (getdate()) FOR [EntryTime]
+GO
+ALTER TABLE [dbo].[Visitors] ADD  DEFAULT ('Inside Campus') FOR [Status]
+GO
+ALTER TABLE [dbo].[Courses]  WITH CHECK ADD FOREIGN KEY([DepartmentID])
+REFERENCES [dbo].[Departments] ([DepartmentID])
+GO
+ALTER TABLE [dbo].[Courses]  WITH CHECK ADD FOREIGN KEY([TeacherID])
+REFERENCES [dbo].[Teachers] ([TeacherID])
+GO
+ALTER TABLE [dbo].[Employees]  WITH CHECK ADD FOREIGN KEY([DepartmentID])
+REFERENCES [dbo].[Departments] ([DepartmentID])
+GO
+ALTER TABLE [dbo].[Enrollments]  WITH CHECK ADD FOREIGN KEY([CourseID])
+REFERENCES [dbo].[Courses] ([CourseID])
+GO
+ALTER TABLE [dbo].[Enrollments]  WITH CHECK ADD FOREIGN KEY([StudentID])
+REFERENCES [dbo].[Students] ([StudentID])
+GO
+ALTER TABLE [dbo].[ExamSchedules]  WITH CHECK ADD FOREIGN KEY([CourseID])
+REFERENCES [dbo].[Courses] ([CourseID])
+GO
+ALTER TABLE [dbo].[Fees]  WITH CHECK ADD FOREIGN KEY([StudentID])
+REFERENCES [dbo].[Students] ([StudentID])
+GO
+ALTER TABLE [dbo].[RolePermissions]  WITH CHECK ADD FOREIGN KEY([PermissionID])
+REFERENCES [dbo].[Permissions] ([PermissionID])
+GO
+ALTER TABLE [dbo].[RolePermissions]  WITH CHECK ADD FOREIGN KEY([RoleID])
+REFERENCES [dbo].[Roles] ([RoleID])
+GO
+ALTER TABLE [dbo].[SecurityIncidents]  WITH CHECK ADD FOREIGN KEY([ReportedByEmployeeID])
+REFERENCES [dbo].[Employees] ([EmployeeID])
+GO
+ALTER TABLE [dbo].[Students]  WITH CHECK ADD FOREIGN KEY([DepartmentID])
+REFERENCES [dbo].[Departments] ([DepartmentID])
+GO
+ALTER TABLE [dbo].[Students]  WITH CHECK ADD FOREIGN KEY([HostelID])
+REFERENCES [dbo].[Hostels] ([HostelID])
+GO
+ALTER TABLE [dbo].[Students]  WITH CHECK ADD FOREIGN KEY([TransportID])
+REFERENCES [dbo].[Transport] ([TransportID])
+GO
+ALTER TABLE [dbo].[Teachers]  WITH CHECK ADD FOREIGN KEY([DepartmentID])
+REFERENCES [dbo].[Departments] ([DepartmentID])
+GO
+ALTER TABLE [dbo].[Users]  WITH CHECK ADD FOREIGN KEY([EmployeeID])
+REFERENCES [dbo].[Employees] ([EmployeeID])
+GO
+ALTER TABLE [dbo].[Users]  WITH CHECK ADD FOREIGN KEY([RoleID])
+REFERENCES [dbo].[Roles] ([RoleID])
+GO
+ALTER TABLE [dbo].[Users]  WITH CHECK ADD FOREIGN KEY([StudentID])
+REFERENCES [dbo].[Students] ([StudentID])
+GO
+ALTER TABLE [dbo].[Users]  WITH CHECK ADD FOREIGN KEY([TeacherID])
+REFERENCES [dbo].[Teachers] ([TeacherID])
+GO
+ALTER TABLE [dbo].[Visitors]  WITH CHECK ADD FOREIGN KEY([LoggedByEmployeeID])
+REFERENCES [dbo].[Employees] ([EmployeeID])
+GO
+ALTER TABLE [dbo].[Courses]  WITH CHECK ADD CHECK  (([CreditHours]>=(1) AND [CreditHours]<=(4)))
+GO
+ALTER TABLE [dbo].[Courses]  WITH CHECK ADD CHECK  (([Semester]>=(1) AND [Semester]<=(8)))
+GO
+ALTER TABLE [dbo].[Enrollments]  WITH CHECK ADD CHECK  (([Marks]>=(0) AND [Marks]<=(100)))
+GO
+ALTER TABLE [dbo].[Fees]  WITH CHECK ADD CHECK  (([HostelFee]>=(0)))
+GO
+ALTER TABLE [dbo].[Fees]  WITH CHECK ADD CHECK  (([PaidAmount]>=(0)))
+GO
+ALTER TABLE [dbo].[Fees]  WITH CHECK ADD CHECK  (([Status]='Unpaid' OR [Status]='Paid'))
+GO
+ALTER TABLE [dbo].[Fees]  WITH CHECK ADD CHECK  (([TotalAmount]>=(0)))
+GO
+ALTER TABLE [dbo].[Fees]  WITH CHECK ADD CHECK  (([TransportFee]>=(0)))
+GO
+ALTER TABLE [dbo].[Fees]  WITH CHECK ADD CHECK  (([TuitionFee]>=(0)))
+GO
+ALTER TABLE [dbo].[Hostels]  WITH CHECK ADD CHECK  (([BedCapacity]>(0)))
+GO
+ALTER TABLE [dbo].[Hostels]  WITH CHECK ADD CHECK  (([MonthlyRent]>=(0)))
+GO
+ALTER TABLE [dbo].[Students]  WITH CHECK ADD CHECK  (([FeeStatus]='Unpaid' OR [FeeStatus]='Paid'))
+GO
+ALTER TABLE [dbo].[Students]  WITH CHECK ADD CHECK  (([Gender]='Other' OR [Gender]='Female' OR [Gender]='Male'))
+GO
+ALTER TABLE [dbo].[Students]  WITH CHECK ADD CHECK  (([RollNumber] like '[0-9][0-9][0-9][0-9]'))
+GO
+ALTER TABLE [dbo].[Students]  WITH CHECK ADD CHECK  (([Semester]>=(1) AND [Semester]<=(8)))
+GO
+ALTER TABLE [dbo].[Teachers]  WITH CHECK ADD CHECK  (([Gender]='Other' OR [Gender]='Female' OR [Gender]='Male'))
+GO
+ALTER TABLE [dbo].[Transport]  WITH CHECK ADD CHECK  (([MonthlyFee]>=(0)))
+GO
+ALTER TABLE [dbo].[Transport]  WITH CHECK ADD CHECK  (([TotalSeats]>(0)))
+GO
+USE [master]
+GO
+ALTER DATABASE [SCMS_DB] SET  READ_WRITE 
+GO
