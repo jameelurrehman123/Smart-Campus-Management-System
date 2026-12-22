@@ -417,6 +417,63 @@ namespace SmartCampusManagementSystem
 
         private object NullIfEmpty(string s) => string.IsNullOrWhiteSpace(s) ? (object)DBNull.Value : s.Trim();
 
+        private bool CheckCapacity(SqlConnection con, int hostelId, int transportId, int excludeStudentId)
+        {
+            if (hostelId > 0)
+            {
+                string sql = @"SELECT h.BedCapacity,
+                                      (SELECT COUNT(*) FROM Students s WHERE s.HostelID = @hid AND s.StudentID <> @eid) AS UsedBeds
+                               FROM Hostels h
+                               WHERE h.HostelID = @hid";
+                using (SqlCommand cmd = new SqlCommand(sql, con))
+                {
+                    cmd.Parameters.AddWithValue("@hid", hostelId);
+                    cmd.Parameters.AddWithValue("@eid", excludeStudentId);
+                    using (SqlDataReader dr = cmd.ExecuteReader())
+                    {
+                        if (dr.Read())
+                        {
+                            int cap = Convert.ToInt32(dr["BedCapacity"]);
+                            int used = Convert.ToInt32(dr["UsedBeds"]);
+                            if (used >= cap)
+                            {
+                                MessageBox.Show($"This hostel room is full ({used}/{cap} beds occupied). Please select another room.", "Hostel Capacity Full", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (transportId > 0)
+            {
+                string sql = @"SELECT t.TotalSeats,
+                                      (SELECT COUNT(*) FROM Students s WHERE s.TransportID = @tid AND s.StudentID <> @eid) AS UsedSeats
+                               FROM Transport t
+                               WHERE t.TransportID = @tid";
+                using (SqlCommand cmd = new SqlCommand(sql, con))
+                {
+                    cmd.Parameters.AddWithValue("@tid", transportId);
+                    cmd.Parameters.AddWithValue("@eid", excludeStudentId);
+                    using (SqlDataReader dr = cmd.ExecuteReader())
+                    {
+                        if (dr.Read())
+                        {
+                            int cap = Convert.ToInt32(dr["TotalSeats"]);
+                            int used = Convert.ToInt32(dr["UsedSeats"]);
+                            if (used >= cap)
+                            {
+                                MessageBox.Show($"This bus route is full ({used}/{cap} seats occupied). Please select another route.", "Transport Capacity Full", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return true;
+        }
+
         private void btnAdd_Click(object sender, EventArgs e)
         {
             if (!ValidateInput()) return;
@@ -446,23 +503,28 @@ namespace SmartCampusManagementSystem
                 int hostelVal = Convert.ToInt32(cmbHostel.SelectedValue);
 
                 using (SqlConnection con = DbHelper.GetConnection())
-                using (SqlCommand cmd = new SqlCommand(sql, con))
                 {
-                    cmd.Parameters.AddWithValue("@roll", txtRoll.Text.Trim());
-                    cmd.Parameters.AddWithValue("@name", txtName.Text.Trim());
-                    cmd.Parameters.AddWithValue("@gender", cmbGender.SelectedItem.ToString());
-                    cmd.Parameters.AddWithValue("@dob", dtpDob.Value.Date);
-                    cmd.Parameters.AddWithValue("@email", NullIfEmpty(txtEmail.Text));
-                    cmd.Parameters.AddWithValue("@phone", NullIfEmpty(txtPhone.Text));
-                    cmd.Parameters.AddWithValue("@city", NullIfEmpty(txtCity.Text));
-                    cmd.Parameters.AddWithValue("@sem", (int)numSemester.Value);
-                    cmd.Parameters.AddWithValue("@dept", Convert.ToInt32(cmbDept.SelectedValue));
-                    cmd.Parameters.AddWithValue("@trans", transVal == 0 ? (object)DBNull.Value : transVal);
-                    cmd.Parameters.AddWithValue("@hostel", hostelVal == 0 ? (object)DBNull.Value : hostelVal);
-                    if (!isNew) cmd.Parameters.AddWithValue("@id", selectedId);
-
                     con.Open();
-                    cmd.ExecuteNonQuery();
+                    if (!CheckCapacity(con, hostelVal, transVal, isNew ? 0 : selectedId))
+                        return;
+
+                    using (SqlCommand cmd = new SqlCommand(sql, con))
+                    {
+                        cmd.Parameters.AddWithValue("@roll", txtRoll.Text.Trim());
+                        cmd.Parameters.AddWithValue("@name", txtName.Text.Trim());
+                        cmd.Parameters.AddWithValue("@gender", cmbGender.SelectedItem.ToString());
+                        cmd.Parameters.AddWithValue("@dob", dtpDob.Value.Date);
+                        cmd.Parameters.AddWithValue("@email", NullIfEmpty(txtEmail.Text));
+                        cmd.Parameters.AddWithValue("@phone", NullIfEmpty(txtPhone.Text));
+                        cmd.Parameters.AddWithValue("@city", NullIfEmpty(txtCity.Text));
+                        cmd.Parameters.AddWithValue("@sem", (int)numSemester.Value);
+                        cmd.Parameters.AddWithValue("@dept", Convert.ToInt32(cmbDept.SelectedValue));
+                        cmd.Parameters.AddWithValue("@trans", transVal == 0 ? (object)DBNull.Value : transVal);
+                        cmd.Parameters.AddWithValue("@hostel", hostelVal == 0 ? (object)DBNull.Value : hostelVal);
+                        if (!isNew) cmd.Parameters.AddWithValue("@id", selectedId);
+
+                        cmd.ExecuteNonQuery();
+                    }
                 }
 
                 MessageBox.Show(isNew
