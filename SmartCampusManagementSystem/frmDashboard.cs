@@ -313,9 +313,7 @@ namespace SmartCampusManagementSystem
             {
                 Session.LogAudit("LOGOUT", userRole, "User signed out.");
                 Session.Clear();
-                frmLogin login = new frmLogin();
-                login.Show();
-                this.Close();
+                Application.Restart();
             };
             pnlSidebar.Controls.Add(btnLogout);
         }
